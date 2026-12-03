@@ -70,24 +70,18 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      # 3b. JitPack membangun plugin Gradle CloudStream saat pertama diminta (bisa 2-5 menit).
-      #     Yang dicek bukan hanya maven-metadata.xml (itu cepat 200), tapi file .pom versi
-      #     persisnya, karena itulah yang dicari Gradle. Maks ±15 menit.
+      # 3b. JitPack membangun plugin Gradle CloudStream saat pertama diminta.
+      #     Tunggu sampai siap (maks ±6 menit) supaya build tidak gagal "Could not find ...gradle:master-SNAPSHOT".
       - name: Warm up JitPack
         run: |
-          BASE="https://jitpack.io/com/github/recloudstream/gradle/master-SNAPSHOT"
-          for i in $(seq 1 25); do
-            META=$(curl -s --max-time 90 "$BASE/maven-metadata.xml" || true)
-            VER=$(echo "$META" | grep -oE 'master-[0-9a-f]+-[0-9]+' | head -n 1 || true)
-            code=000
-            if [ -n "$VER" ]; then
-              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 120 "$BASE/gradle-$VER.pom" || true)
-            fi
-            echo "JitPack percobaan $i: versi='$VER' pom HTTP $code"
+          URL="https://jitpack.io/com/github/recloudstream/gradle/master-SNAPSHOT/maven-metadata.xml"
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 "$URL" || true)
+            echo "JitPack percobaan $i: HTTP $code"
             if [ "$code" = "200" ]; then exit 0; fi
             sleep 30
           done
-          echo "::warning::File .pom JitPack belum tersedia setelah ±15 menit, build tetap dilanjutkan"
+          echo "::warning::JitPack belum siap setelah ±6 menit, build tetap dilanjutkan"
 
       # 4. Build semua plugin
       #    - Seluruh output Gradle disimpan ke logs/build-log.txt

@@ -283,3 +283,8 @@ open class F16Extractor : ExtractorApi() {
         }
     }
 }
+
+// Domain baru server CAST (pola /e/<id> sama dengan f16px.com)
+class Mfw09Extractor : F16Extractor() {
+    override var mainUrl = "https://mfw09.org"
+}
