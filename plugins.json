@@ -1,0 +1,44 @@
+[
+    {
+        "iconUrl": "https://moviebox.ph/favicon.ico",
+        "fileHash": "sha256-70e780d38725263da6a4888205d289f5246250237f1b7e9ee6475dfac860f807",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/fadil111example-netizen/Premix",
+        "fileSize": 31515,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "aldry84"
+        ],
+        "tvTypes": [
+            "AsianDrama",
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 7,
+        "internalName": "Adimoviebox",
+        "url": "https://raw.githubusercontent.com/fadil111example-netizen/Premix/builds/Adimoviebox.cs3",
+        "name": "Adimoviebox"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=lk21.de&sz=128",
+        "fileHash": "sha256-010224dfee9afc99a2ecf72751be19ad85226e46f463ad8c022641f40e37fd78",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/fadil111example-netizen/Premix",
+        "fileSize": 79716,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "aldry84"
+        ],
+        "tvTypes": [
+            "AsianDrama",
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 15,
+        "internalName": "LayarKacaProvider",
+        "url": "https://raw.githubusercontent.com/fadil111example-netizen/Premix/builds/LayarKacaProvider.cs3",
+        "name": "LayarKacaProvider"
+    }
+]
