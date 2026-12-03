@@ -33,7 +33,7 @@ class LayarKacaProvider : MainAPI() {
 
     // Sementara: kalau server gagal menghasilkan link, tampilkan 1 baris "DEBUG ..." di daftar link
     // supaya kelihatan gagal di tahap mana. Ubah ke false kalau pemutaran sudah beres.
-    private val debugLinks = true
+    private val debugLinks = false
 
     // ------------------------------------------------------------------
     // Helper
@@ -449,13 +449,6 @@ class LayarKacaProvider : MainAPI() {
             val finalUrl = if (embed.startsWith("//")) "https:$embed" else embed
             loadExtractor(finalUrl, playerUrl, subtitleCallback, cb)
             if (!got) scrapeStreams(finalUrl, playerUrl, subtitleCallback, cb)
-            // Domain server CAST sering berganti (f16px.com -> mfw09.org, ...), pola /e/<id> sama
-            if (!got && finalUrl.contains("/e/")) {
-                try {
-                    F16Extractor().getUrl(finalUrl, playerUrl)?.forEach { cb(it) }
-                } catch (e: Exception) {
-                }
-            }
         }
 
         // --- Cadangan: cara lama (iframe langsung di halaman) ---
