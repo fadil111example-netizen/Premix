@@ -421,7 +421,7 @@ internal object AbyssProxy {
                 val drop = minOf(toDrop, len.toLong()).toInt()
                 from = drop
                 len -= drop
-                toDrop -= drop
+                toDrop -= drop.toLong()
             }
             if (len > 0) {
                 if (toWrite > 0 && len.toLong() > toWrite) len = toWrite.toInt()
@@ -543,27 +543,36 @@ open class AbyssExtractor : ExtractorApi() {
 
             // Sumber terbaik:
             //  - Kalau video TIDAK dipecah (partSize = 0) -> pakai sources[].path (file utuh).
-            //  - Kalau dipecah (partSize > 0) -> sources[].path hanya berisi bagian pertama,
-            //    jadi pakai fristDatas[].url (file .fd) yang berukuran penuh/utuh.
+            //  - Kalau dipecah (partSize > 0) -> sources[].path hanya berisi bagian pertama
+            //    dan biasanya tanpa moov, jadi pakai fristDatas[].url (file .fd) yang
+            //    berisi header MP4 yang valid (ftyp + moov) walau panjangnya terbatas.
             val split = mp4.sources?.any { (it.partSize ?: 0L) > 0L } == true
 
             val builders = mutableListOf<Pair<String, String>>() // url, label
 
             if (split) {
+                Log.d(
+                    ABYSS_TAG,
+                    "video terpecah (partSize > 0). Server hanya menyajikan bagian pertama."
+                )
+                // Pakai .fd kalau ada; kalau tidak, jatuh ke file utama.
                 mp4.fristDatas?.forEach { fd ->
                     val u = fd.url ?: return@forEach
                     if (u.isBlank()) return@forEach
                     val label = labelForResId(mp4, fd.res_id) ?: "${fd.res_id ?: ""}p"
                     builders.add(u to label)
                 }
-            }
-
-            if (builders.isEmpty()) {
+                // Bagian yang tidak punya .fd tetap ditawarkan lewat file utama.
+                val covered: Set<Int> = mp4.fristDatas?.mapNotNull { it.res_id }?.toSet() ?: emptySet()
                 mp4.sources?.forEach { src ->
-                    val base = src.url ?: return@forEach
-                    val path = src.path ?: return@forEach
-                    if (base.isBlank() || path.isBlank()) return@forEach
-                    val direct = "${base.trimEnd('/')}/${path.trimStart('/')}"
+                    val rid = src.res_id
+                    if (rid != null && covered.contains(rid)) return@forEach
+                    val direct = buildDirectUrl(src) ?: return@forEach
+                    builders.add(direct to (src.label ?: ""))
+                }
+            } else {
+                mp4.sources?.forEach { src ->
+                    val direct = buildDirectUrl(src) ?: return@forEach
                     builders.add(direct to (src.label ?: ""))
                 }
             }
@@ -602,6 +611,14 @@ open class AbyssExtractor : ExtractorApi() {
             Log.e(ABYSS_TAG, "Error: ${e.message}")
         }
         return links
+    }
+
+    /** Menggabungkan sources[].url + sources[].path menjadi URL file utuh. */
+    private fun buildDirectUrl(src: Source): String? {
+        val base = src.url ?: return null
+        val path = src.path ?: return null
+        if (base.isBlank() || path.isBlank()) return null
+        return "${base.trimEnd('/')}/${path.trimStart('/')}"
     }
 
     /** Mencari label (mis. "720p") untuk sebuah res_id dari daftar sources. */

@@ -393,24 +393,6 @@ class LayarKacaProvider : MainAPI() {
             .map { fixUrl(it) }
             .distinctBy { it.substringBefore("?") }
 
-        // Diagnosa: tampilkan semua server yang ditemukan di halaman (hapus bila sudah beres)
-        if (debugLinks) {
-            val names = sources.joinToString(", ") { u ->
-                Regex("/iframe\\d*/([a-z0-9]+)/").find(u)?.groupValues?.get(1)
-                    ?: (originOf(u)?.substringAfter("://") ?: "?")
-            }
-            callback.invoke(
-                newExtractorLink(
-                    source = "DEBUG",
-                    name = "DEBUG server ditemukan (${sources.size}): $names",
-                    url = pageUrl,
-                    type = ExtractorLinkType.VIDEO
-                ) {
-                    this.quality = Qualities.Unknown.value
-                }
-            )
-        }
-
         sources.forEach { loadPlayer(it, pageUrl, subtitleCallback, counting) }
 
         return count > 0
