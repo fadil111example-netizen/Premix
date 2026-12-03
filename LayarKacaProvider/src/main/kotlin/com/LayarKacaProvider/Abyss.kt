@@ -541,40 +541,38 @@ open class AbyssExtractor : ExtractorApi() {
             val root = tryParseJson<Root>(String(plain, Charsets.UTF_8))
             val mp4 = root?.mp4 ?: return links
 
-            // Sumber terbaik:
-            //  - Kalau video TIDAK dipecah (partSize = 0) -> pakai sources[].path (file utuh).
-            //  - Kalau dipecah (partSize > 0) -> sources[].path hanya berisi bagian pertama
-            //    dan biasanya tanpa moov, jadi pakai fristDatas[].url (file .fd) yang
-            //    berisi header MP4 yang valid (ftyp + moov) walau panjangnya terbatas.
-            val split = mp4.sources?.any { (it.partSize ?: 0L) > 0L } == true
-
+            // Sumber terbaik (terverifikasi langsung ke server):
+            //  - sources[].url + "/" + sources[].path = FILE UTAMA. Ini yang dipakai.
+            //    File utama selalu berisi  ftyp + moov + awal mdat, dan ukurannya
+            //    sebesar partSize (mis. 349 MB dari total 697 MB).
+            //  - fristDatas[].url (file .fd) = HANYA 8 MB (berisi salinan ftyp+moov).
+            //    Jangan dipakai sebagai sumber utama: setelah moov habis, data video
+            //    sudah tidak ada sehingga ExoPlayer error (3003 / 2004).
+            //    fristDatas hanya dipakai kalau sources[].path tidak tersedia.
             val builders = mutableListOf<Pair<String, String>>() // url, label
 
-            if (split) {
-                Log.d(
-                    ABYSS_TAG,
-                    "video terpecah (partSize > 0). Server hanya menyajikan bagian pertama."
-                )
-                // Pakai .fd kalau ada; kalau tidak, jatuh ke file utama.
+            mp4.sources?.forEach { src ->
+                val direct = buildDirectUrl(src) ?: return@forEach
+                builders.add(direct to (src.label ?: ""))
+            }
+
+            if (builders.isEmpty()) {
                 mp4.fristDatas?.forEach { fd ->
                     val u = fd.url ?: return@forEach
                     if (u.isBlank()) return@forEach
                     val label = labelForResId(mp4, fd.res_id) ?: "${fd.res_id ?: ""}p"
                     builders.add(u to label)
                 }
-                // Bagian yang tidak punya .fd tetap ditawarkan lewat file utama.
-                val covered: Set<Int> = mp4.fristDatas?.mapNotNull { it.res_id }?.toSet() ?: emptySet()
-                mp4.sources?.forEach { src ->
-                    val rid = src.res_id
-                    if (rid != null && covered.contains(rid)) return@forEach
-                    val direct = buildDirectUrl(src) ?: return@forEach
-                    builders.add(direct to (src.label ?: ""))
-                }
-            } else {
-                mp4.sources?.forEach { src ->
-                    val direct = buildDirectUrl(src) ?: return@forEach
-                    builders.add(direct to (src.label ?: ""))
-                }
+            }
+
+            // Beri tahu di log kalau video memang terpotong oleh server.
+            val partSizes = mp4.sources?.mapNotNull { it.partSize }?.filter { it > 0L } ?: emptyList()
+            if (partSizes.isNotEmpty()) {
+                val total = mp4.sources?.firstOrNull()?.size ?: 0L
+                Log.d(
+                    ABYSS_TAG,
+                    "video terpecah: server hanya menyajikan ${partSizes.first()} dari $total byte"
+                )
             }
 
             builders.forEach { item ->
