@@ -70,23 +70,24 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      # 3b. JitPack membangun plugin Gradle CloudStream saat pertama diminta.
-      #     PENTING: maven-metadata.xml bisa balas 200 walaupun artifact-nya BELUM selesai dibangun.
-      #     Jadi di sini kita menunggu file .pom yang sebenarnya (ikuti redirect 302).
+      # 3b. JitPack membangun plugin Gradle CloudStream saat pertama diminta (bisa 2-5 menit).
+      #     Yang dicek bukan hanya maven-metadata.xml (itu cepat 200), tapi file .pom versi
+      #     persisnya, karena itulah yang dicari Gradle. Maks ±15 menit.
       - name: Warm up JitPack
         run: |
           BASE="https://jitpack.io/com/github/recloudstream/gradle/master-SNAPSHOT"
-          POM="$BASE/gradle-master-SNAPSHOT.pom"
-          for i in $(seq 1 20); do
-            code=$(curl -sL -o /dev/null -w "%{http_code}" --max-time 90 "$POM" || true)
-            echo "JitPack percobaan $i: HTTP $code"
-            if [ "$code" = "200" ]; then
-              echo "JitPack siap."
-              exit 0
+          for i in $(seq 1 25); do
+            META=$(curl -s --max-time 90 "$BASE/maven-metadata.xml" || true)
+            VER=$(echo "$META" | grep -oE 'master-[0-9a-f]+-[0-9]+' | head -n 1 || true)
+            code=000
+            if [ -n "$VER" ]; then
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 120 "$BASE/gradle-$VER.pom" || true)
             fi
+            echo "JitPack percobaan $i: versi='$VER' pom HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
             sleep 30
           done
-          echo "::warning::JitPack belum siap setelah ±10 menit, build tetap dilanjutkan (masih ada retry di langkah Build)."
+          echo "::warning::File .pom JitPack belum tersedia setelah ±15 menit, build tetap dilanjutkan"
 
       # 4. Build semua plugin
       #    - Seluruh output Gradle disimpan ke logs/build-log.txt
@@ -117,11 +118,10 @@ jobs:
               break
             fi
 
-            if grep -qE "Could not (resolve|find|GET|HEAD|download)|Read timed out|Connection (reset|refused|timed out)|Premature end of|Unresolveable build extension|Could not determine the dependencies|Unable to load Maven meta-data|SocketTimeoutException|502 Bad Gateway|503 Service|504 Gateway|Received status code 5" "$TMP"; then
+            if grep -qE "Could not (resolve|find|GET|HEAD)|Read timed out|Connection (reset|refused)|Premature end of" "$TMP"; then
               if [ "$attempt" -lt 3 ]; then
-                WAIT=$(( attempt * 90 ))
-                echo "Gagal download dependency, tunggu ${WAIT} detik lalu coba lagi..." | tee -a "$LOG"
-                sleep "$WAIT"
+                echo "Gagal download dependency, tunggu 90 detik lalu coba lagi..." | tee -a "$LOG"
+                sleep 90
               fi
             else
               echo "Error kode/kompilasi (bukan masalah jaringan), tidak diulang." | tee -a "$LOG"
