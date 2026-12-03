@@ -418,7 +418,7 @@ internal object AbyssProxy {
             var from = 0
             var len = chunk.size
             if (toDrop > 0) {
-                val drop = minOf(toDrop, len)
+                val drop = minOf(toDrop, len.toLong()).toInt()
                 from = drop
                 len -= drop
                 toDrop -= drop
