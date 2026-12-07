@@ -6,6 +6,8 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
+import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
+import java.security.MessageDigest
 import com.lagradost.nicehttp.RequestBodyTypes
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -14,8 +16,9 @@ class Adimoviebox : MainAPI() {
     // UPDATED: Main URL baru sesuai log
     override var mainUrl = "https://lok-lok.cc"
     
-    // UPDATED: API untuk Playback (lok-lok.cc)
-    private val apiUrl = "https://lok-lok.cc" 
+    // UPDATED: semua API (home, detail, cari, putar, subtitle) lewat host aoneroom.
+    // lok-lok.cc diblokir sebagian ISP (mis. Telkomsel: sertifikat salah), jadi tidak dipakai untuk API.
+    private val apiUrl = "https://h5-api.aoneroom.com"
     
     // UPDATED: API untuk Detail dan Home (aoneroom)
     private val homeApiUrl = "https://h5-api.aoneroom.com"
@@ -75,19 +78,78 @@ class Adimoviebox : MainAPI() {
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
+    // ---------------- Token tamu (guest) untuk pencarian ----------------
+    // Server memberi token anonim ke setiap pengunjung lewat header "x-user" saat membuka halaman utama,
+    // lalu endpoint cari meminta token itu ("invalid token" kalau tidak ada).
+    data class XUser(val token: String? = null)
+
+    private var guestToken: String? = null
+
+    private fun clientToken(): String {
+        val ts = (System.currentTimeMillis() / 1000).toString()
+        val md5 = MessageDigest.getInstance("MD5").digest(ts.reversed().toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        return "$ts,$md5"
+    }
+
+    private suspend fun getGuestToken(): String? {
+        guestToken?.let { return it }
+        return try {
+            val resp = app.get(
+                "$apiUrl/wefeed-h5api-bff/home?host=themoviebox.org",
+                headers = commonHeaders + mapOf(
+                    "x-request-lang" to "en",
+                    "x-client-token" to clientToken()
+                )
+            )
+            val token = tryParseJson<XUser>(resp.headers["x-user"] ?: "")?.token
+            if (!token.isNullOrBlank()) guestToken = token
+            guestToken
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     override suspend fun search(query: String): List<SearchResponse> {
-        // UPDATED: Path baru 'wefeed-h5api-bff' dan menghapus '/web'
-        return app.post(
-            "$apiUrl/wefeed-h5api-bff/subject/search", 
-            headers = commonHeaders,
-            requestBody = mapOf(
-                "keyword" to query,
-                "page" to "1",
-                "perPage" to "0",
-                "subjectType" to "0",
-            ).toJson().toRequestBody(RequestBodyTypes.JSON.toMediaTypeOrNull())
-        ).parsedSafe<Media>()?.data?.items?.map { it.toSearchResponse(this) }
-            ?: throw ErrorLoadingException("Pencarian tidak ditemukan.")
+        // 1) Pencarian resmi dengan token tamu
+        val token = getGuestToken()
+        if (!token.isNullOrBlank()) {
+            try {
+                val body = mapOf(
+                    "keyword" to query,
+                    "page" to 1,
+                    "perPage" to 28,
+                    "subjectType" to 0,
+                ).toJson()
+                val result = app.post(
+                    "$apiUrl/wefeed-h5api-bff/subject/search",
+                    headers = commonHeaders + mapOf(
+                        "authorization" to "Bearer $token",
+                        "x-request-lang" to "en",
+                        "x-client-token" to clientToken()
+                    ),
+                    requestBody = body.toRequestBody(RequestBodyTypes.JSON.toMediaTypeOrNull())
+                ).parsedSafe<Media>()?.data?.items?.map { it.toSearchResponse(this) }
+                if (!result.isNullOrEmpty()) return result
+            } catch (e: Exception) {
+            }
+        }
+
+        // 2) Cadangan: cari judul di dalam daftar populer (terbatas, tapi lebih baik daripada kosong)
+        return try {
+            mainPage.take(5).flatMap { page ->
+                val data = app.get(
+                    "$apiUrl/wefeed-h5api-bff/ranking-list/content?id=${page.data}&page=1&perPage=20",
+                    headers = commonHeaders
+                ).parsedSafe<Media>()?.data
+                data?.subjectList ?: data?.items ?: emptyList()
+            }
+                .distinctBy { it.subjectId }
+                .filter { it.title?.contains(query, ignoreCase = true) == true }
+                .map { it.toSearchResponse(this) }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     override suspend fun load(url: String): LoadResponse {
@@ -140,11 +202,14 @@ class Adimoviebox : MainAPI() {
             )
         }?.distinctBy { it.actor }
 
-        val recommendations =
+        val recommendations = try {
             app.get("$apiUrl/wefeed-h5api-bff/subject/detail-rec?subjectId=$realId&page=1&perPage=12", headers = commonHeaders)
                 .parsedSafe<Media>()?.data?.items?.map {
                     it.toSearchResponse(this)
                 }
+        } catch (e: Exception) {
+            null
+        }
 
         return if (tvType == TvType.TvSeries) {
             val episode = document.resource?.seasons?.map { seasons ->
@@ -230,20 +295,23 @@ class Adimoviebox : MainAPI() {
 
         if (id != null && format != null) {
             // UPDATED: Endpoint caption path baru
-            app.get(
-                "$apiUrl/wefeed-h5api-bff/subject/caption?format=$format&id=$id&subjectId=${media.id}",
-                headers = specificHeaders
-            ).parsedSafe<Media>()?.data?.captions?.map { subtitle ->
-                subtitleCallback.invoke(
-                    newSubtitleFile(
-                        subtitle.lanName ?: "",
-                        subtitle.url ?: return@map
+            try {
+                app.get(
+                    "$apiUrl/wefeed-h5api-bff/subject/caption?format=$format&id=$id&subjectId=${media.id}",
+                    headers = specificHeaders
+                ).parsedSafe<Media>()?.data?.captions?.map { subtitle ->
+                    subtitleCallback.invoke(
+                        newSubtitleFile(
+                            subtitle.lanName ?: "",
+                            subtitle.url ?: return@map
+                        )
                     )
-                )
+                }
+            } catch (e: Exception) {
             }
         }
 
-        return true
+        return !streams.isNullOrEmpty()
     }
 }
 
