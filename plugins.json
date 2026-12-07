@@ -1,0 +1,64 @@
+[
+    {
+        "iconUrl": "https://moviebox.ph/favicon.ico",
+        "fileHash": "sha256-bc5ee9b0f4c05b1438856c08739008c3e5dd7a7afcd931536f7041c55816b7ab",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/fadil111example-netizen/Premix",
+        "fileSize": 37136,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "aldry84"
+        ],
+        "tvTypes": [
+            "AsianDrama",
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 9,
+        "internalName": "Adimoviebox",
+        "url": "https://raw.githubusercontent.com/fadil111example-netizen/Premix/builds/Adimoviebox.cs3",
+        "name": "Adimoviebox"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=donghive.vip&sz=%size%",
+        "fileHash": "sha256-178e9516c42d2e9c4104a6802104e0f403bf94e5786c31d448b51c8f252c6146",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/fadil111example-netizen/Premix",
+        "fileSize": 24835,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 1,
+        "internalName": "Donghub",
+        "url": "https://raw.githubusercontent.com/fadil111example-netizen/Premix/builds/Donghub.cs3",
+        "name": "Donghub"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=lk21.de&sz=128",
+        "fileHash": "sha256-ffbb9ac52db906248ce792dd427b492bebc7f9c41f0180f5993b1dca295b952b",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/fadil111example-netizen/Premix",
+        "fileSize": 59580,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "aldry84"
+        ],
+        "tvTypes": [
+            "AsianDrama",
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 12,
+        "internalName": "LayarKacaProvider",
+        "url": "https://raw.githubusercontent.com/fadil111example-netizen/Premix/builds/LayarKacaProvider.cs3",
+        "name": "LayarKacaProvider"
+    }
+]
