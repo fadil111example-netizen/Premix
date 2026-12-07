@@ -22,6 +22,10 @@ env:
   # Nama yang tampil di aplikasi CloudStream (boleh kamu ganti)
   REPO_NAME: "Premix Repo"
   REPO_DESCRIPTION: "Kumpulan plugin CloudStream"
+  # OPSIONAL: kalau repo kode ini PRIVATE, isi variable PUBLISH_REPO (Settings > Secrets and variables >
+  # Actions > Variables) dengan nama repo PUBLIK tujuan hasil build, mis. "username/Premix-builds",
+  # dan secret PUBLISH_TOKEN (token dengan izin Contents: write ke repo itu). Kosong = pakai repo ini.
+  PUBLISH_REPO: ${{ vars.PUBLISH_REPO }}
 
 jobs:
   build:
@@ -40,8 +44,12 @@ jobs:
       - name: Prepare builds branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
         run: |
-          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          TARGET_REPO="${PUBLISH_REPO:-$GITHUB_REPOSITORY}"
+          TARGET_TOKEN="${PUBLISH_TOKEN:-$GH_TOKEN}"
+          echo "Repo tujuan hasil build: $TARGET_REPO"
+          REMOTE="https://x-access-token:${TARGET_TOKEN}@github.com/${TARGET_REPO}.git"
           if git ls-remote --exit-code --heads "$REMOTE" builds >/dev/null 2>&1; then
             echo "Branch builds sudah ada, di-clone."
             git clone --branch builds --single-branch --depth 1 "$REMOTE" "$GITHUB_WORKSPACE/builds"
@@ -165,7 +173,8 @@ jobs:
       # 6. Buat repo.json otomatis (selalu menunjuk ke repo kamu sendiri)
       - name: Generate repo.json
         run: |
-          PLUGINS_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/builds/plugins.json"
+          TARGET_REPO="${PUBLISH_REPO:-$GITHUB_REPOSITORY}"
+          PLUGINS_URL="https://raw.githubusercontent.com/${TARGET_REPO}/builds/plugins.json"
           jq -n \
             --arg name "$REPO_NAME" \
             --arg desc "$REPO_DESCRIPTION" \
@@ -178,7 +187,10 @@ jobs:
       - name: Push builds
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
         run: |
+          TARGET_REPO="${PUBLISH_REPO:-$GITHUB_REPOSITORY}"
+          TARGET_TOKEN="${PUBLISH_TOKEN:-$GH_TOKEN}"
           cd "$GITHUB_WORKSPACE/builds"
           rm -rf .git
           git init -q -b builds
@@ -186,7 +198,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -q -m "Build update: ${GITHUB_SHA}"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git remote add origin "https://x-access-token:${TARGET_TOKEN}@github.com/${TARGET_REPO}.git"
           git push --force origin builds
 
       # 8. Tampilkan link repo.json di ringkasan run
@@ -198,7 +210,7 @@ jobs:
             echo "Link yang ditempel di aplikasi CloudStream:"
             echo ""
             echo '```'
-            echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/builds/repo.json"
+            echo "https://raw.githubusercontent.com/${PUBLISH_REPO:-$GITHUB_REPOSITORY}/builds/repo.json"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
